@@ -30,8 +30,22 @@ function Invoke-External {
         [switch]$Quiet
     )
 
-    $output = & $Exe @Args 2>&1
-    $exitCode = $LASTEXITCODE
+    $nativePrefSupported = $null -ne (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue)
+    if ($nativePrefSupported) {
+        $previousNativePref = $PSNativeCommandUseErrorActionPreference
+        # Some tools (like git clone) write progress to stderr on success.
+        # Handle success/failure via exit code instead of treating stderr as a PowerShell error.
+        $PSNativeCommandUseErrorActionPreference = $false
+    }
+
+    try {
+        $output = & $Exe @Args 2>&1
+        $exitCode = $LASTEXITCODE
+    } finally {
+        if ($nativePrefSupported) {
+            $PSNativeCommandUseErrorActionPreference = $previousNativePref
+        }
+    }
 
     if (-not $Quiet -and $null -ne $output -and $output.Count -gt 0) {
         $output | ForEach-Object { Write-Host $_ }
